@@ -86,6 +86,8 @@ type Session struct {
 	cancel   context.CancelFunc
 	stopOnce sync.Once
 	reason   string
+	screenW  int32 // host side: captured screen size, 0 if unknown
+	screenH  int32
 	smu      sync.Mutex
 }
 
@@ -714,7 +716,7 @@ func (m *Manager) hostAccept(s *Session, pk crypto.PublicKey) {
 	cfg := m.p2pConfig(s.ID)
 	var stopCapture func()
 	if s.Kind == model.SessionScreen {
-		stop, err := m.startCapture(ctx, &cfg)
+		stop, err := m.startCapture(ctx, s, &cfg)
 		if err != nil {
 			m.replyCard(s, cardReply{Accept: false, Reason: "their screen capture failed: " + shortReason(err)})
 			m.finish(s, "capture: "+err.Error())

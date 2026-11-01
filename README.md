@@ -35,6 +35,13 @@ Type `/` and a suggestion strip lists what you can run; `up`/`down` pick, `enter
 commands are only suggested to those roles. New releases install themselves when PairDesk starts (progress on the boot screen, then an automatic restart; `/update auto off` disables it), and `/update` does the same on demand, showing download progress in the chat. The status bar shows the running version.
 `ctrl+c` or `/quit` exits. `ctrl+k` ends any live session on your machine.
 
+`/screen <user> --control` opens the friend's screen in a window where your own mouse and keyboard
+act on their machine, like a remote desktop: move, click, scroll and type there; close the window or
+press `ctrl+alt+q` in it to end. The window needs `python3-gi gir1.2-gtk-3.0 gir1.2-gstreamer-1.0
+gstreamer1.0-gtk3` (stock Ubuntu GNOME has them; the chat shows the `apt` line if not). Without them
+the plain GStreamer window opens and control is driven from the terminal (`ctrl+]` `p` toggles pointer
+mode, arrows move, enter clicks, `ctrl+]` `q` ends).
+
 ## Verifying a release
 
 `checksums.txt` on every release is signed with the PairDesk release key, fingerprint

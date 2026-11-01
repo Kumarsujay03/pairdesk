@@ -123,6 +123,15 @@ func StartCapture(ctx context.Context, opt CaptureOptions) (*Capture, error) {
 // Track is the VP8 track to add to a PeerConnection.
 func (c *Capture) Track() *webrtc.TrackLocalStaticRTP { return c.track }
 
+// Size is the captured screen's size in pixels as reported by the portal,
+// or 0x0 when unknown (X11 fallback, or a portal that did not say).
+func (c *Capture) Size() (w, h int32) {
+	if c.portal == nil {
+		return 0, 0
+	}
+	return c.portal.Width, c.portal.Height
+}
+
 // Done is closed once the capture has fully stopped (gst exited and the pump
 // has returned), whether by Stop, context cancellation or a gst crash.
 func (c *Capture) Done() <-chan struct{} { return c.done }

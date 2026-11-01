@@ -18,10 +18,13 @@ const (
 	KindMove   = "move"   // X, Y = absolute pointer position in host pixels
 	KindClick  = "click"  // Button = 1 left, 2 right, 3 middle; Press = down/up
 	KindScroll = "scroll" // Delta = wheel ticks, positive = up/away
+	KindSize   = "size"   // host -> viewer: X, Y = host screen size in pixels
 )
 
 // InputEvent is one keyboard or pointer action sent from the viewer to the
-// host while control mode is active.
+// host while control mode is active. The one event flowing the other way is
+// KindSize: the host announces its screen size once the input channel opens
+// so the viewer can scale pointer positions.
 type InputEvent struct {
 	Kind   string // key|move|click|scroll
 	Code   int    // Linux input event code for Kind == "key"
@@ -39,6 +42,7 @@ const (
 	kindCodeMove
 	kindCodeClick
 	kindCodeScroll
+	kindCodeSize
 )
 
 var kindToCode = map[string]uint8{
@@ -46,6 +50,7 @@ var kindToCode = map[string]uint8{
 	KindMove:   kindCodeMove,
 	KindClick:  kindCodeClick,
 	KindScroll: kindCodeScroll,
+	KindSize:   kindCodeSize,
 }
 
 var codeToKind = map[uint8]string{
@@ -53,6 +58,7 @@ var codeToKind = map[uint8]string{
 	kindCodeMove:   KindMove,
 	kindCodeClick:  KindClick,
 	kindCodeScroll: KindScroll,
+	kindCodeSize:   KindSize,
 }
 
 // ErrBadInput is returned by DecodeInput for malformed bytes.
@@ -60,7 +66,7 @@ var ErrBadInput = errors.New("screen: malformed input event")
 
 // EncodeInput serialises ev into a compact fixed-size (InputEventSize) buffer:
 //
-//	byte 0     kind (1 key, 2 move, 3 click, 4 scroll)
+//	byte 0     kind (1 key, 2 move, 3 click, 4 scroll, 5 size)
 //	byte 1     press flag (0/1)
 //	byte 2     button
 //	byte 3     reserved (0)

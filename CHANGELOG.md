@@ -3,6 +3,22 @@
 All notable changes to PairDesk. The section for a tag becomes that release's notes on GitHub.
 Format: [Keep a Changelog](https://keepachangelog.com), versions follow semver.
 
+## [0.1.18] - 2026-11-01
+
+### Added
+- `/screen <user> --control` now opens a real remote-desktop window: your own mouse and keyboard
+  act on the friend's machine (move, click, scroll, type), scaled to their screen. Close the window
+  or press `ctrl+alt+q` in it to end. The window is a GTK 3 + GStreamer helper embedded in the
+  binary, so the binary stays static; it needs `python3-gi gir1.2-gtk-3.0 gir1.2-gstreamer-1.0
+  gstreamer1.0-gtk3` (present on stock Ubuntu GNOME).
+- The host announces its captured screen size over the input channel; the virtual input device
+  is sized to the real screen instead of a fixed 1920x1080.
+
+### Changed
+- The window title names the peer and whether you are viewing or controlling.
+- Without the helper's packages the previous `gst-launch-1.0` window and terminal-driven control
+  (`ctrl+]` `p` pointer mode) are used, and the chat shows the `apt` line to install them.
+
 ## [0.1.17] - 2026-11-01
 
 ### Fixed

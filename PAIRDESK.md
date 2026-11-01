@@ -226,7 +226,7 @@ online. Group names show how many members are online in brackets.
 | `/ban <username>` / `/unban` | admin | Ban or restore a user |
 | `/board <username>` | admin | Interactive shell on a friend's machine |
 | `/watch <username>` | admin | Read-only view of a friend's terminal |
-| `/screen <username>` | admin | View a friend's screen in a popup window; `--control` adds input |
+| `/screen <username>` | admin | View a friend's screen in a window; `--control` passes your mouse and keyboard through to it (`ctrl+alt+q` or closing the window ends) |
 | `/grant` | user | Standing terminal access for the admin while you are online. **sudo blocked** |
 | `/grant --watch-only` | user | Standing grant for `/watch` only |
 | `/grant --sudo ask` | user | Same, and the admin may run `sudo` if they know your password (you tell them) |
@@ -411,7 +411,7 @@ only ever between the admin and one friend.
 | Peer to peer | pion/webrtc |
 | PTY | creack/pty |
 | Screen capture | PipeWire via xdg-desktop-portal (Wayland and X11), VP8 |
-| Screen viewer window | go-sdl2, spawned as a child process |
+| Screen viewer window | GTK 3 + GStreamer `gtksink` via a Python/PyGObject helper embedded in the binary and run as a child process; `gst-launch-1.0 … autovideosink` fallback |
 | Input injection | `uinput` (host user in the `input` group; install.sh offers to add them) |
 | Crypto | Ed25519 identity, X25519 + XChaCha20-Poly1305, Noise IK handshake, DTLS from pion |
 | Config | `~/.config/pairdesk/` (`identity.key` 0600, `grants.json` signed, `pins.json`) |
@@ -466,8 +466,10 @@ way off. A daily GitHub Actions ping keeps the project from pausing.
 - STUN: Google or Cloudflare, free. TURN fallback: Cloudflare Realtime (1 TB/month free) or
   metered.ca (20 GB free). TURN relays ciphertext only.
 - Terminal: PTY bytes on a reliable ordered data channel, rendered as a pane in the admin's TUI.
-- Screen: PipeWire → VP8 → video track → SDL viewer window on the admin's machine.
-- Control: key and pointer events on a data channel, `uinput` on the host, 30-minute expiry.
+- Screen: PipeWire → VP8 → video track → GTK viewer window on the admin's machine.
+- Control: key and pointer events on a data channel, `uinput` on the host, 30-minute expiry. The
+  host announces its screen size on that channel first; the viewer scales pointer positions from
+  the displayed video rectangle to it.
 
 ---
 
@@ -633,7 +635,7 @@ is a modal list.
 - `/stop` kill switch, logging from acceptance to seal
 
 ### Phase 5 · Screen view and control
-- PipeWire capture, VP8, SDL viewer, always per-request
+- PipeWire capture, VP8, GTK viewer, always per-request
 - `--control` with `uinput`, clipboard opt-in, 30-minute expiry
 - Screen session logging (times, control events, optional thumbnails)
 
@@ -751,14 +753,13 @@ pairdesk/
 │   ├── rendezvous/        Supabase auth, REST, realtime
 │   ├── p2p/               pion wrapper, STUN/TURN, channels
 │   ├── term/              PTY host and renderer
-│   ├── screen/            PipeWire capture, VP8, viewer launcher
+│   ├── screen/            PipeWire capture, VP8, viewer launcher + embedded GTK helper
 │   ├── input/             uinput
 │   ├── sessionlog/        transcript, command hooks, file watcher, hash chain, viewer
 │   ├── transfer/          chunked P2P file drop, manifests, seeding
 │   ├── search/            local SQLite FTS index over decrypted history
 │   ├── notify/            notify-send
 │   └── audit/             admin-side audit
-├── viewer/                SDL screen viewer
 ├── supabase/              migrations, RLS, presence policies, seed
 ├── web/                   landing page + install.sh
 ├── .github/workflows/     release.yml, keepalive.yml
@@ -771,7 +772,7 @@ pairdesk/
 
 - **Username changes:** allow once per 30 days, or never? Lean: once, with old name reserved for 30 days.
 - **Who can see your username:** anyone with the exact string (needed for `/add`), but no browsing or search for non-admins. Lean: exact match only.
-- **Viewer toolkit:** SDL2.
+- **Viewer toolkit:** GTK 3 via PyGObject (embedded helper); the Go binary stays cgo-free.
 - **TURN provider:** decide in Phase 4 when a symmetric NAT shows up.
 - **Daemon mode** so a grant works while the host's chat is closed: not in v1.
 - **Wayland portal consent:** first screen share also triggers the system portal picker. Document it.
@@ -786,10 +787,16 @@ The build follows this document with these concrete choices, each made for relia
   TUI releases the terminal for the session and restores it afterwards. Detach with `ctrl+]` then `q`;
   inside a board session `ctrl+]` then `s` asks the host to share. A pane would need a full terminal
   emulator and would break programs like `vim` and `htop`; raw takeover does not.
-- **Screen share** runs as a separate GStreamer window (VP8 over WebRTC, PipeWire via the desktop
-  portal, X11 fallback). In control mode the visitor's keyboard is forwarded from the terminal with a
-  pointer mode (`ctrl+]` `p`; arrows move, enter clicks). A native window with pointer capture is a
-  later improvement. Input injection uses `uinput`, so the host must be in the `input` group.
+- **Screen share** runs as a separate window (VP8 over WebRTC, PipeWire via the desktop portal, X11
+  fallback). The window is a small Python/PyGObject script (GTK 3 + GStreamer `gtksink`) embedded in
+  the binary and written to a temp file at run time, so the Go binary stays cgo-free and static. In
+  control mode it reports the operator's real mouse and keyboard as JSON lines on stdout (pointer
+  positions as fractions of the displayed video, keys as Linux `KEY_*` codes = GTK hardware keycode
+  minus 8); Go scales positions to the host's screen size, which the host sends over the input
+  channel, and forwards them. `ctrl+alt+q` or closing the window ends the session. When the helper's
+  packages are missing (`python3-gi gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 gstreamer1.0-gtk3`) the old
+  `gst-launch-1.0` window opens and control falls back to the terminal (`ctrl+]` `p` pointer mode).
+  Input injection uses `uinput`, so the host must be in the `input` group.
 - **Visitor shell sandbox**: the visitor's shell runs inside a user + mount + PID namespace
   (bubblewrap when installed, `unshare` otherwise). The PairDesk config, state and cache directories
   are replaced by empty tmpfs mounts, so the device key, saved login, grants, stored sudo secret and
