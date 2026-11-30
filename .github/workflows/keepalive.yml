@@ -1,12 +1,23 @@
 name: keepalive
-# Supabase pauses free projects after a week without traffic. One request a day keeps it awake.
+# Supabase pauses free projects that see too little database activity in a
+# week. One query a day was not enough (the project paused on 2026-11-23 with
+# the daily ping still succeeding), so ping twice a day with a few real
+# queries plus an auth call, retrying transient failures.
 on:
-  schedule: [{ cron: "17 4 * * *" }]
+  schedule: [{ cron: "17 4,16 * * *" }]
   workflow_dispatch:
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          curl -fsS "${{ secrets.SUPABASE_URL }}/rest/v1/instance_settings?select=key&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON }}" > /dev/null && echo awake
+      - env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_ANON }}
+        run: |
+          get() { curl -fsS --retry 3 --retry-delay 10 --retry-all-errors -o /dev/null "$URL$1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY"; }
+          for i in 1 2 3; do
+            get "/rest/v1/instance_settings?select=key,value&limit=5"
+            sleep 5
+          done
+          get "/auth/v1/settings"
+          echo awake

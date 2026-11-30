@@ -5,7 +5,7 @@ matter more here than features.
 
 ## Reporting
 
-Email **mr.sujaykumar03@gmail.com** with "PairDesk security" in the subject, or open a private
+Email **contact@kumarsujay.com** with "PairDesk security" in the subject, or open a private
 GitHub security advisory on this repository. Please do not file public issues for vulnerabilities.
 You will get a reply within 7 days.
 
