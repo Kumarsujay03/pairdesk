@@ -183,8 +183,17 @@ func (wt *Watcher) snapshot(p string) {
 	if err != nil || !looksText(b) {
 		return
 	}
+	wt.storeSnap(p, b)
+}
+
+// storeSnap caches b as the baseline for p's next diff.
+func (wt *Watcher) storeSnap(p string, b []byte) {
 	wt.mu.Lock()
 	defer wt.mu.Unlock()
+	if _, ok := wt.snaps[p]; ok {
+		wt.snaps[p] = b
+		return
+	}
 	if len(wt.snapOrder) >= maxCache {
 		old := wt.snapOrder[0]
 		wt.snapOrder = wt.snapOrder[1:]
@@ -204,15 +213,18 @@ func (wt *Watcher) dropSnap(p string) {
 func (wt *Watcher) diff(p string) string {
 	wt.mu.Lock()
 	before, had := wt.snaps[p]
-	delete(wt.snaps, p)
 	wt.mu.Unlock()
 	after, err := os.ReadFile(p)
 	if err != nil || len(after) > maxSnapshot || !looksText(after) {
+		wt.dropSnap(p)
 		return ""
 	}
 	if !had {
 		before = nil
 	}
+	// The IN_OPEN snapshot races the writer, so the content just written is the
+	// reliable baseline for the next change.
+	wt.storeSnap(p, after)
 	if bytes.Equal(before, after) {
 		return ""
 	}

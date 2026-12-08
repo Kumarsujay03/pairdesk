@@ -112,11 +112,14 @@ func TestWatcherDiff(t *testing.T) {
 		if fe.Path == f && fe.Event == "create" {
 			sawCreate = true
 		}
+		// The creating write may log its own "+one +two" diff; only the edit is checked.
 		if fe.Path == f && fe.Event == "modify" && fe.Diff != "" {
-			sawModifyWithDiff = true
 			d, _ := os.ReadFile(filepath.Join(logdir, fe.Diff))
-			if !strings.Contains(string(d), "+three") || !strings.Contains(string(d), "-two") {
-				t.Fatalf("diff content: %s", d)
+			if strings.Contains(string(d), "+three") {
+				sawModifyWithDiff = true
+				if !strings.Contains(string(d), "-two") {
+					t.Fatalf("diff content: %s", d)
+				}
 			}
 		}
 	}
