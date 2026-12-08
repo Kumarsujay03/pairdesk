@@ -157,7 +157,10 @@ func TestBoardUnderGrantWithLogs(t *testing.T) {
 		case <-sudoAsked:
 		case <-time.After(15 * time.Second):
 		}
-		time.Sleep(700 * time.Millisecond)
+		// Detach only once the visitor's own log holds the sudo command.
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !loggedSudo(adminN.mgr.logsRoot()); {
+			time.Sleep(50 * time.Millisecond)
+		}
 		adminN.in.Write([]byte{0x1d, 'q'}) // detach
 	}()
 	select {
@@ -209,6 +212,21 @@ func TestBoardUnderGrantWithLogs(t *testing.T) {
 			t.Fatalf("log perms %o", st.Mode().Perm())
 		}
 	}
+}
+
+// loggedSudo reports whether any session log under root, sealed or not,
+// has recorded a sudo command yet.
+func loggedSudo(root string) bool {
+	dirs, _ := filepath.Glob(filepath.Join(root, "*"))
+	for _, d := range dirs {
+		cmds, _ := sessionlog.ReadCommands(d)
+		for _, c := range cmds {
+			if c.Sudo {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func TestScreenNeverAutoAcceptsAndRevokeEnds(t *testing.T) {

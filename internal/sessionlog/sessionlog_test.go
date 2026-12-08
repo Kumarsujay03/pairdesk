@@ -97,13 +97,23 @@ func TestWatcherDiff(t *testing.T) {
 		t.Skip("inotify unavailable:", err)
 	}
 	f := filepath.Join(root, "notes.txt")
+	// Wait for the watcher to record each write instead of sleeping.
+	waitSnap := func(want string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			wt.mu.Lock()
+			got := string(wt.snaps[f])
+			wt.mu.Unlock()
+			if got == want {
+				return
+			}
+		}
+		t.Fatalf("watcher never recorded %q", want)
+	}
 	_ = os.WriteFile(f, []byte("one\ntwo\n"), 0o600)
-	time.Sleep(100 * time.Millisecond)
-	// Open for read then modify.
-	b, _ := os.ReadFile(f)
-	_ = b
+	waitSnap("one\ntwo\n")
 	_ = os.WriteFile(f, []byte("one\nthree\n"), 0o600)
-	time.Sleep(200 * time.Millisecond)
+	waitSnap("one\nthree\n")
 	wt.Close()
 	_ = w.Seal(nil, "test")
 	files, _ := ReadFiles(logdir)

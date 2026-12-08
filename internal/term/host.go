@@ -14,10 +14,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 
 	"github.com/Kumarsujay03/pairdesk/internal/model"
 	"github.com/Kumarsujay03/pairdesk/internal/p2p"
@@ -75,6 +77,7 @@ type Host struct {
 	ch       p2p.Channel
 	cmd      *exec.Cmd // the sandbox wrapper, or the shell when not isolated
 	ptmx     *os.File
+	outSeq   atomic.Uint64 // chunks of PTY output fully processed
 	shim     string // ShimDir
 	ownDir   bool
 	isolated bool
@@ -424,6 +427,7 @@ func (h *Host) pumpOutput() {
 				h.finish(err)
 				return
 			}
+			h.outSeq.Add(1)
 		}
 		if err != nil {
 			h.finish(nil)
@@ -519,6 +523,7 @@ func (h *Host) handleEvent(line string) {
 			return // precmd before any command (first prompt)
 		}
 		ev.Exit = code
+		h.waitOutputSettled()
 		h.emit(*ev)
 	case "sudo":
 		if len(f) < 4 {
@@ -540,6 +545,32 @@ func (h *Host) handleEvent(line string) {
 			return
 		}
 		go h.answerPassword(f[1])
+	}
+}
+
+// waitOutputSettled lets the PTY output the command wrote before its "post"
+// hook reach OnOutput first: the hook event and the output travel on
+// separate pipes, so without this a fast command's output is logged under
+// the next command. Bounded so a chatty background job cannot stall events.
+func (h *Host) waitOutputSettled() {
+	pending := func() bool {
+		n := 0
+		if rc, err := h.ptmx.SyscallConn(); err == nil {
+			_ = rc.Control(func(fd uintptr) { n, _ = unix.IoctlGetInt(int(fd), unix.TIOCINQ) })
+		}
+		return n > 0
+	}
+	deadline := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		seq := h.outSeq.Load()
+		if !pending() {
+			time.Sleep(15 * time.Millisecond) // a chunk read but not yet processed
+			if h.outSeq.Load() == seq && !pending() {
+				return
+			}
+			continue
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

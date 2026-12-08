@@ -236,8 +236,12 @@ func TestGroupsAndRotation(t *testing.T) {
 	waitEvent(t, rahul, EvGroupChanged)
 	waitEvent(t, priya, EvGroupChanged)
 	drain(priya)
-	time.Sleep(100 * time.Millisecond)
+	deadline := time.Now().Add(5 * time.Second)
 	grp, _ = arjun.GroupByName("linux-lab")
+	for grp.KeyEpoch != 3 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+		grp, _ = arjun.GroupByName("linux-lab")
+	}
 	if grp.KeyEpoch != 3 {
 		t.Fatalf("epoch %d", grp.KeyEpoch)
 	}

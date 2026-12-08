@@ -490,10 +490,15 @@ func TestForgedMarkerDoesNotRedact(t *testing.T) {
 	h, v := startHost(t, HostOptions{Shell: shell})
 	tr := drainTranscript(h)
 	forged := markerPrefix + "deadbeefcafe" + markerSuffix
-	v.typeLine(t, `printf '%s' `+shellQuote(forged)+`; echo hun""ter2; echo visible`+"\n")
+	v.typeLine(t, `printf '%s' `+shellQuote(forged)+`; echo hun""ter2; echo vis""ible`+"\n")
 	v.waitOutput(t, "visible")
-	time.Sleep(200 * time.Millisecond)
+	// The transcript is copied on its own goroutine: poll, don't sleep.
+	deadline := time.Now().Add(5 * time.Second)
 	got := tr.String()
+	for !(strings.Contains(got, "hunter2") && strings.Contains(got, "visible")) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+		got = tr.String()
+	}
 	if !strings.Contains(got, "hunter2") || !strings.Contains(got, "visible") {
 		t.Fatalf("transcript dropped output after a forged marker: %q", got)
 	}
@@ -615,14 +620,14 @@ func TestIsolationHidesPaths(t *testing.T) {
 		t.Fatalf("hidden path readable: %q", out)
 	}
 	ipc := filepath.Join(h.shim, dirIPC)
-	v.typeLine(t, "test -p "+filepath.Join(ipc, fileEvents)+" && echo VISIBLE-EV || echo HIDDEN-EV; test -e "+filepath.Join(ipc, filePw)+" && echo VISIBLE-PW || echo HIDDEN-PW\n")
-	out = v.waitOutput(t, "-PW")
+	v.typeLine(t, "test -p "+filepath.Join(ipc, fileEvents)+" && echo VISIBLE-EV || echo HIDDEN-EV; test -e "+filepath.Join(ipc, filePw)+" && echo VISIBLE-PW || echo HIDDEN-PW; echo ipc\"\"done\n")
+	out = v.waitOutput(t, "ipcdone")
 	if !strings.Contains(out, "HIDDEN-EV") || !strings.Contains(out, "HIDDEN-PW") {
 		t.Fatalf("ipc FIFOs visible inside the sandbox: %q", out)
 	}
 	// The shim dir is read-only inside, the host's processes invisible.
-	v.typeLine(t, "touch "+filepath.Join(h.shim, dirBin, "x")+" 2>/dev/null && echo WRITABLE || echo READONLY; ls /proc | grep -c '^[0-9]'\n")
-	out = v.waitOutput(t, "READONLY")
+	v.typeLine(t, "touch "+filepath.Join(h.shim, dirBin, "x")+" 2>/dev/null && echo WRITABLE || echo READONLY; ls /proc | grep -c '^[0-9]'; echo shim\"\"done\n")
+	out = v.waitOutput(t, "shimdone")
 	if strings.Contains(out, "WRITABLE") {
 		t.Fatalf("shim bin writable: %q", out)
 	}
