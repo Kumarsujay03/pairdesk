@@ -667,7 +667,8 @@ func TestEnvScrubbed(t *testing.T) {
 	env := append(testEnv(t), "SSH_AUTH_SOCK=/run/user/1/ssh", "DBUS_SESSION_BUS_ADDRESS=unix:x", "GPG_AGENT_INFO=y", "SUDO_ASKPASS=/evil", "PAIRDESK_SESSION=s1", "LC_ALL=C")
 	_, v := startHost(t, HostOptions{Shell: shell, Env: env})
 	v.typeLine(t, "echo A=$SSH_AUTH_SOCK B=$DBUS_SESSION_BUS_ADDRESS C=$GPG_AGENT_INFO D=$SUDO_ASKPASS E=$PAIRDESK_SESSION F=$LC_ALL END\n")
-	out := v.waitOutput(t, " END")
+	// Wait for the result, not " END": the terminal echoes the typed command first.
+	out := v.waitOutput(t, "=C END")
 	if !strings.Contains(out, "A= B= C= D= E=s1 F=C END") {
 		t.Fatalf("environment not scrubbed as expected: %q", out)
 	}
